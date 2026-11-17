@@ -13,6 +13,7 @@ import com.example.data.MemoryFilter
 import com.example.data.MemoryItem
 import com.example.data.MemorySource
 import com.example.ui.FlikUiState
+import com.example.ui.components.ImportMediaSheet
 import com.example.ui.components.LandscapeFullscreenViewer
 import com.example.ui.components.PortraitGalleryScreen
 import com.example.ui.components.rememberFlikImageLoader
@@ -132,5 +133,27 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("landscape_fullscreen_viewer").assertIsDisplayed()
         composeTestRule.onNodeWithText("FLIK // FULLSCREEN").assertIsDisplayed()
+    }
+
+    @Test
+    fun `import media sheet shows gallery files and folder options`() {
+        var folderClicked = false
+        composeTestRule.setContent {
+            FlikTheme {
+                ImportMediaSheet(
+                    onDismiss = {},
+                    onPickGallery = {},
+                    onPickFiles = {},
+                    onPickFolder = { folderClicked = true },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("import_option_gallery").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("import_option_files").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("import_option_folder").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("import_option_folder").performClick()
+        assertTrue(folderClicked)
     }
 }

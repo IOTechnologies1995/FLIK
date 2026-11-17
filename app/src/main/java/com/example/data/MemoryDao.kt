@@ -14,6 +14,9 @@ interface MemoryDao {
     @Query("SELECT COUNT(*) FROM memories")
     suspend fun getCount(): Int
 
+    @Query("SELECT uriString FROM memories WHERE uriString IS NOT NULL")
+    suspend fun getAllUriStrings(): List<String>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<MemoryItem>)
 

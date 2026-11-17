@@ -16,28 +16,49 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.MediaType
 import com.example.data.MemoryItem
 import com.example.ui.components.GalleryGridOverlay
+import com.example.ui.components.ImportMediaSheet
 import com.example.ui.components.LandscapeFullscreenViewer
 import com.example.ui.components.MemoryInfoSheet
 import com.example.ui.components.PortraitGalleryScreen
 import com.example.ui.components.rememberFlikImageLoader
+import com.example.ui.theme.CarbonSurface
+import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.PureWhite
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,13 +77,39 @@ fun FlikApp(
     val scope = rememberCoroutineScope()
 
     val mediaPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20),
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 25),
         onResult = { uris ->
             if (uris.isNotEmpty()) {
                 viewModel.importMedia(uris)
             }
         },
     )
+
+    val filesPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+        onResult = { uris ->
+            if (uris.isNotEmpty()) {
+                viewModel.importMedia(uris)
+            }
+        },
+    )
+
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+        onResult = { treeUri ->
+            if (treeUri != null) {
+                viewModel.importFolder(treeUri)
+            }
+        },
+    )
+
+    // Auto-dismiss status banner after a brief moment
+    LaunchedEffect(uiState.statusMessage) {
+        if (uiState.statusMessage != null) {
+            delay(3200L)
+            viewModel.clearStatusMessage()
+        }
+    }
 
     val memories = uiState.filteredMemories
     val pageCount = memories.size
@@ -158,11 +205,7 @@ fun FlikApp(
         }
     }
 
-    val launchAllMediaPicker = {
-        mediaPickerLauncher.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
-        )
-    }
+    val openImportOptions = { viewModel.setImportSheetVisible(true) }
 
     val launchVideoPicker = {
         mediaPickerLauncher.launch(
@@ -208,7 +251,7 @@ fun FlikApp(
                     viewModel.selectMemoryByIndex(index)
                 },
                 onToggleGrid = { viewModel.toggleGridMode(true) },
-                onImportMedia = launchAllMediaPicker,
+                onImportMedia = openImportOptions,
                 onImportVideosOnly = launchVideoPicker,
                 onToggleSlideshow = { viewModel.toggleSlideshow() },
                 onToggleFavorite = { viewModel.toggleFavorite(it) },
@@ -229,8 +272,69 @@ fun FlikApp(
                 imageLoader = imageLoader,
                 onFilterChange = { viewModel.setFilter(it) },
                 onSelectMemory = { viewModel.selectMemoryById(it) },
-                onImportClick = launchAllMediaPicker,
+                onImportClick = openImportOptions,
                 onClose = { viewModel.toggleGridMode(false) },
+            )
+        }
+
+        // Futuristic importing or status feedback pill
+        AnimatedVisibility(
+            visible = uiState.isImporting || uiState.statusMessage != null,
+            enter = fadeIn() + slideInVertically { -it / 2 },
+            exit = fadeOut() + slideOutVertically { -it / 2 },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(top = 66.dp, start = 20.dp, end = 20.dp),
+        ) {
+            val shape = RoundedCornerShape(14.dp)
+            Row(
+                modifier = Modifier
+                    .clip(shape)
+                    .background(CarbonSurface.copy(alpha = 0.94f))
+                    .border(1.dp, ElectricCyan.copy(alpha = 0.8f), shape)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (uiState.isImporting) {
+                    CircularProgressIndicator(
+                        color = ElectricCyan,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "SCANNING & INDEXING MEDIA...",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = PureWhite,
+                    )
+                } else {
+                    Text(
+                        text = uiState.statusMessage.orEmpty().uppercase(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ElectricCyan,
+                    )
+                }
+            }
+        }
+
+        if (uiState.showImportSheet) {
+            ImportMediaSheet(
+                onDismiss = { viewModel.setImportSheetVisible(false) },
+                onPickGallery = {
+                    viewModel.setImportSheetVisible(false)
+                    mediaPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+                    )
+                },
+                onPickFiles = {
+                    viewModel.setImportSheetVisible(false)
+                    filesPickerLauncher.launch(arrayOf("image/*", "video/*"))
+                },
+                onPickFolder = {
+                    viewModel.setImportSheetVisible(false)
+                    folderPickerLauncher.launch(null)
+                },
             )
         }
 

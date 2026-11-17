@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.FlikDatabase
+import com.example.data.ImportResult
 import com.example.data.MediaType
 import com.example.data.MemoryFilter
 import com.example.data.MemoryItem
@@ -26,6 +27,9 @@ data class FlikUiState(
     val selectedMemoryId: String? = null,
     val isGridOpen: Boolean = false,
     val showInfoSheet: Boolean = false,
+    val showImportSheet: Boolean = false,
+    val isImporting: Boolean = false,
+    val statusMessage: String? = null,
     val isSlideshowRunning: Boolean = false,
     val isFullscreenHudVisible: Boolean = true,
     val isLoaded: Boolean = false,
@@ -51,6 +55,9 @@ class FlikViewModel(application: Application) : AndroidViewModel(application) {
     private val selectedMemoryId = MutableStateFlow<String?>(null)
     private val isGridOpen = MutableStateFlow(false)
     private val showInfoSheet = MutableStateFlow(false)
+    private val showImportSheet = MutableStateFlow(false)
+    private val isImporting = MutableStateFlow(false)
+    private val statusMessage = MutableStateFlow<String?>(null)
     private val isSlideshowRunning = MutableStateFlow(false)
     private val isFullscreenHudVisible = MutableStateFlow(true)
     private val isLoaded = MutableStateFlow(false)
@@ -63,6 +70,9 @@ class FlikViewModel(application: Application) : AndroidViewModel(application) {
         selectedMemoryId,
         isGridOpen,
         showInfoSheet,
+        showImportSheet,
+        isImporting,
+        statusMessage,
         isSlideshowRunning,
         isFullscreenHudVisible,
         isLoaded,
@@ -73,9 +83,12 @@ class FlikViewModel(application: Application) : AndroidViewModel(application) {
         val selectedId = values[2] as String?
         val gridOpen = values[3] as Boolean
         val infoOpen = values[4] as Boolean
-        val slideshow = values[5] as Boolean
-        val hudVisible = values[6] as Boolean
-        val loaded = values[7] as Boolean
+        val importOpen = values[5] as Boolean
+        val importing = values[6] as Boolean
+        val message = values[7] as String?
+        val slideshow = values[8] as Boolean
+        val hudVisible = values[9] as Boolean
+        val loaded = values[10] as Boolean
 
         val filtered = when (filter) {
             MemoryFilter.ALL -> all
@@ -97,6 +110,9 @@ class FlikViewModel(application: Application) : AndroidViewModel(application) {
             selectedMemoryId = resolvedId,
             isGridOpen = gridOpen,
             showInfoSheet = infoOpen,
+            showImportSheet = importOpen,
+            isImporting = importing,
+            statusMessage = message,
             isSlideshowRunning = slideshow,
             isFullscreenHudVisible = hudVisible,
             isLoaded = loaded,
@@ -138,12 +154,16 @@ class FlikViewModel(application: Application) : AndroidViewModel(application) {
         showInfoSheet.value = visible
     }
 
-    fun toggleFullscreenHud() {
-        isFullscreenHudVisible.update { !it }
+    fun setImportSheetVisible(visible: Boolean) {
+        showImportSheet.value = visible
     }
 
-    fun setFullscreenHudVisible(visible: Boolean) {
-        isFullscreenHudVisible.value = visible
+    fun clearStatusMessage() {
+        statusMessage.value = null
+    }
+
+    fun toggleFullscreenHud() {
+        isFullscreenHudVisible.update { !it }
     }
 
     fun toggleFavorite(item: MemoryItem) {
@@ -173,12 +193,40 @@ class FlikViewModel(application: Application) : AndroidViewModel(application) {
     fun importMedia(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            val firstImportedId = repository.importMediaUris(uris)
-            if (firstImportedId != null) {
-                activeFilter.value = MemoryFilter.ALL
-                selectedMemoryId.value = firstImportedId
-                isGridOpen.value = false
-            }
+            showImportSheet.value = false
+            isImporting.value = true
+            val result = repository.importMediaUris(uris)
+            handleImportResult(result, emptyMessage = "No supported photos or videos found in selection.")
+            isImporting.value = false
+        }
+    }
+
+    fun importFolder(treeUri: Uri) {
+        viewModelScope.launch {
+            showImportSheet.value = false
+            isImporting.value = true
+            val result = repository.importFolderTree(treeUri)
+            val folderLabel = result.folderName ?: "folder"
+            handleImportResult(
+                result = result,
+                emptyMessage = "No photos or videos found in \"$folderLabel\".",
+            )
+            isImporting.value = false
+        }
+    }
+
+    private fun handleImportResult(result: ImportResult, emptyMessage: String) {
+        if (result.firstImportedId != null) {
+            activeFilter.value = MemoryFilter.ALL
+            selectedMemoryId.value = result.firstImportedId
+            isGridOpen.value = false
+            val fromFolder = result.folderName?.let { " from $it" }.orEmpty()
+            val plural = if (result.importedCount == 1) "memory" else "memories"
+            statusMessage.value = "Imported ${result.importedCount} $plural$fromFolder"
+        } else if (result.skippedDuplicates > 0) {
+            statusMessage.value = "Selected items are already in your FLIK vault."
+        } else {
+            statusMessage.value = emptyMessage
         }
     }
 
