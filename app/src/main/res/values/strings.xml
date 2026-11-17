@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">FLIK</string>
+    <string name="cd_add_media">Import photos or videos</string>
+    <string name="cd_toggle_grid">Toggle gallery grid</string>
+    <string name="cd_favorite">Toggle favorite</string>
+    <string name="cd_share">Share memory</string>
+    <string name="cd_info">Memory details</string>
+    <string name="cd_delete">Remove imported memory</string>
+    <string name="cd_play_pause">Play or pause video</string>
+    <string name="cd_mute">Toggle audio mute</string>
+    <string name="cd_previous_memory">Previous memory</string>
+    <string name="cd_next_memory">Next memory</string>
+    <string name="cd_close_grid">Return to carousel</string>
+    <string name="cd_reset_zoom">Reset zoom</string>
+</resources>
